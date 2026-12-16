@@ -88,3 +88,51 @@ impl Display for FileReadToStructError {
         write!(f, "Tried to read file to struct {path}\n{msg}")
     }
 }
+
+#[derive(Debug)]
+pub enum FileReadToStructsError {
+    ReadCSVFile {
+        path: Utf8PathBuf,
+        csv_error: csv::Error,
+    },
+    ReadCSVRecord {
+        path: Utf8PathBuf,
+        row_index: usize,
+        csv_error: csv::Error,
+    },
+    CouldNotDetectMime {
+        path: Utf8PathBuf,
+        io_error: io::Error,
+    },
+    UnsupportedFormat {
+        path: Utf8PathBuf,
+        mime: Mime,
+    },
+}
+
+impl Display for FileReadToStructsError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let (path, msg) = match self {
+            FileReadToStructsError::ReadCSVFile { path, csv_error } => {
+                (path, format!("Could not read csv file: {csv_error}"))
+            }
+            FileReadToStructsError::ReadCSVRecord {
+                path,
+                row_index,
+                csv_error,
+            } => (
+                path,
+                format!(
+                    "Could not read csv record at row index {row_index}: {csv_error}"
+                ),
+            ),
+            FileReadToStructsError::UnsupportedFormat { path, mime } => {
+                (path, format!("Format {mime} is currently unsupported."))
+            }
+            FileReadToStructsError::CouldNotDetectMime { path, io_error } => {
+                (path, format!("Could not detect mime {io_error}"))
+            }
+        };
+        write!(f, "Tried to read file to structs {path}\n{msg}")
+    }
+}

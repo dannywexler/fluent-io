@@ -189,7 +189,7 @@ fn must_get_current_dir() -> Utf8PathBuf {
             "Expected current dir '{}' to be valid Utf8",
             current_dir_str
         );
-        eprintln!("Got camino::FromPathBufError: {:?}", &pb_err);
+        eprintln!("Got camino::FromPathBufError: {:?}", pb_err);
         eprintln!(
             "  Contains an inner std::io::Error {:?}",
             pb_err.into_io_error()
@@ -204,7 +204,7 @@ fn must_get_home_dir() -> Utf8PathBuf {
 
     Utf8PathBuf::try_from(home_dir).unwrap_or_else(|pb_err| {
         eprintln!("Expected home dir '{}' to be valid Utf8", home_dir_str);
-        eprintln!("Got camino::FromPathBufError: {:?}", &pb_err);
+        eprintln!("Got camino::FromPathBufError: {:?}", pb_err);
         eprintln!(
             "  Contains an inner std::io::Error {:?}",
             pb_err.into_io_error()

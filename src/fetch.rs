@@ -1,6 +1,7 @@
 use std::{ops::Deref, string::FromUtf8Error};
 
 use mime::Mime;
+use mimetype_detector::MimeType;
 use reqwest::{Body, Client, Method, RequestBuilder, Response, StatusCode};
 use serde::de::DeserializeOwned;
 
@@ -186,7 +187,7 @@ fn resolve_request_body(
         if let Err(_) = request_headers.content_type()
             && let Some(bytes) = body.as_bytes()
         {
-            request_headers.set_content_type(detect_mime(bytes));
+            request_headers.set_content_type(detect_mime_from_slice(bytes));
         }
         return request.body(body);
     }
@@ -214,7 +215,7 @@ async fn resolve_response_body_value(
         .map_err(|reqwest_error| FetchErrorCause::ReadBodyAsBytes { reqwest_error })?;
     let content_type = response_headers
         .content_type()
-        .unwrap_or_else(|_| detect_mime(&bytes));
+        .unwrap_or_else(|_| detect_mime_from_slice(&bytes));
     if content_type.type_() == "text" {
         return Ok(String::from_utf8(bytes.into())
             .map_err(|from_utf8_error| FetchErrorCause::ReadBodyAsText {
@@ -231,11 +232,15 @@ async fn resolve_response_body_value(
     Ok(bytes_vec.into())
 }
 
-pub(crate) fn detect_mime(bytes: &[u8]) -> Mime {
-    let detected_mime_str = mimetype_detector::detect(bytes).to_string();
-    detected_mime_str
+pub(crate) fn mimetype_to_mime(mimetype: &MimeType) -> Mime {
+    let detected_mimetype_str = mimetype.to_string();
+    detected_mimetype_str
         .parse::<Mime>()
-        .unwrap_or_else(|err| panic!("Should be impossible to have an error parsing a 'Mime' from a 'MimeType'.\nString to parse: {detected_mime_str}\nGot error: {err}"))
+        .unwrap_or_else(|err| panic!("Should be impossible to have an error parsing a 'Mime' from a 'MimeType'.\nString to parse: {detected_mimetype_str}\nGot error: {err}"))
+}
+
+pub(crate) fn detect_mime_from_slice(bytes: &[u8]) -> Mime {
+    mimetype_to_mime(mimetype_detector::detect(bytes))
 }
 
 pub(crate) fn mime_is_jsonlike(mime: &Mime) -> bool {

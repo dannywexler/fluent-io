@@ -8,15 +8,16 @@ use std::{
 
 use camino::Utf8PathBuf;
 use jiff::Timestamp;
+use mime::TEXT_CSV;
 use serde::de::DeserializeOwned;
 use walkdir::WalkDir;
 
 use crate::{
-    fetch::{detect_mime, mime_is_jsonlike},
+    fetch::{detect_mime_from_slice, mime_is_jsonlike, mimetype_to_mime},
     file::{
         FileActions, FileCopyToError, FileMetaDataError, FileMoveToError,
         FilePathParseError, FileReadToStringError, FileReadToStructError,
-        FileRemoveError, FileWriteDataError,
+        FileReadToStructsError, FileRemoveError, FileWriteDataError,
     },
     folder::{Folder, FolderActions},
 };
@@ -168,7 +169,7 @@ impl FluentFile {
             }
         })?;
 
-        let mime = detect_mime(&file_bytes);
+        let mime = detect_mime_from_slice(&file_bytes);
         if mime_is_jsonlike(&mime) {
             return serde_json::from_slice(&file_bytes).map_err(|serde_json_error| {
                 FileReadToStructError::ParseJson {
@@ -179,6 +180,48 @@ impl FluentFile {
         }
 
         Err(FileReadToStructError::UnsupportedFormat {
+            path: self.utf8_path_buf(),
+            mime,
+        })
+    }
+
+    /// Tries to read file into Iterator of structs
+    pub fn read_to_structs<T: DeserializeOwned>(
+        &self,
+    ) -> Result<
+        impl Iterator<Item = Result<T, FileReadToStructsError>>,
+        FileReadToStructsError,
+    > {
+        let mimetype =
+            mimetype_detector::detect_file(self.utf8_path_buf()).map_err(|io_error| {
+                FileReadToStructsError::CouldNotDetectMime {
+                    path: self.utf8_path_buf(),
+                    io_error,
+                }
+            })?;
+        let mime = mimetype_to_mime(mimetype);
+
+        if mime == TEXT_CSV {
+            let rdr =
+                csv::Reader::from_path(self.utf8_path_buf()).map_err(|csv_error| {
+                    FileReadToStructsError::ReadCSVFile {
+                        path: self.utf8_path_buf(),
+                        csv_error,
+                    }
+                })?;
+            return Ok(rdr.into_deserialize::<T>().enumerate().map(
+                |(row_index, item)| match item {
+                    Ok(valid_item) => Ok(valid_item),
+                    Err(csv_error) => Err(FileReadToStructsError::ReadCSVRecord {
+                        path: self.utf8_path_buf(),
+                        row_index,
+                        csv_error,
+                    }),
+                },
+            ));
+        }
+
+        Err(FileReadToStructsError::UnsupportedFormat {
             path: self.utf8_path_buf(),
             mime,
         })
@@ -244,6 +287,16 @@ impl FileActions<FluentFile> for FluentFile {
             })
     }
 
+    fn copy_to(&self, to: &Self) -> Result<Self, FileCopyToError> {
+        to.parent().ensure_exists();
+        fs::copy(self.utf8_path_buf(), to.utf8_path_buf())
+            .map(|_| to.clone())
+            .map_err(|io_error| FileCopyToError {
+                from: self.utf8_path_buf(),
+                to: to.utf8_path_buf(),
+                io_error,
+            })
+    }
     fn move_to(&self, to: &FluentFile) -> Result<FluentFile, FileMoveToError> {
         to.parent().ensure_exists();
         fs::rename(self.utf8_path_buf(), to.utf8_path_buf())
@@ -262,16 +315,6 @@ impl FileActions<FluentFile> for FluentFile {
         })
     }
 
-    fn copy_to(&self, to: &Self) -> Result<Self, FileCopyToError> {
-        to.parent().ensure_exists();
-        fs::copy(self.utf8_path_buf(), to.utf8_path_buf())
-            .map(|_| to.clone())
-            .map_err(|io_error| FileCopyToError {
-                from: self.utf8_path_buf(),
-                to: to.utf8_path_buf(),
-                io_error,
-            })
-    }
 }
 
 #[derive(Debug)]
