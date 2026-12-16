@@ -13,13 +13,14 @@ version = "0.1.0"
 bytes = "1.12.1"
 camino = "1.2.5"
 csv = "1.4.0"
+futures-util = "0.3.34"
 image = "0.25.10"
 imghash = "2.0.0"
 jiff = { version = "0.2.37", features = ["serde"] }
 mime = "0.3.18"
 mimetype-detector = "0.3.14"
 monostate = "1.0.3"
-reqwest = "0.13.5"
+reqwest = { version = "0.13.5", features = ["stream"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.151"
 thiserror = "2.0.21"

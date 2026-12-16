@@ -136,3 +136,42 @@ impl Display for FileReadToStructsError {
         write!(f, "Tried to read file to structs {path}\n{msg}")
     }
 }
+
+#[derive(Debug)]
+pub enum FileDownloadError {
+    Reqwest {
+        download_url: String,
+        path: Utf8PathBuf,
+        reqwest_error: reqwest::Error,
+    },
+    WriteToFile {
+        download_url: String,
+        path: Utf8PathBuf,
+        io_error: io::Error,
+    },
+}
+
+impl Display for FileDownloadError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let (download_url, path, msg) = match self {
+            FileDownloadError::Reqwest {
+                download_url,
+                path,
+                reqwest_error,
+            } => (
+                download_url,
+                path,
+                format!("Got reqwest error: {reqwest_error}"),
+            ),
+            FileDownloadError::WriteToFile {
+                download_url,
+                path,
+                io_error,
+            } => (download_url, path, format!("Got IO error: {io_error}")),
+        };
+        write!(
+            f,
+            "Attempted to download {download_url} to file {path}\n{msg}"
+        )
+    }
+}

@@ -7,18 +7,22 @@ use std::{
 };
 
 use camino::Utf8PathBuf;
+use futures_util::StreamExt;
 use jiff::Timestamp;
 use mime::TEXT_CSV;
 use serde::de::DeserializeOwned;
+use tokio::fs::File;
+use tokio::io::AsyncWriteExt;
 use walkdir::WalkDir;
 
 use crate::{
     command::{CommandReadError, OuchBinary},
     fetch::{detect_mime_from_slice, mime_is_jsonlike, mimetype_to_mime},
     file::{
-        FileActions, FileCopyToError, FileMetaDataError, FileMoveToError,
-        FilePathParseError, FileReadToStringError, FileReadToStructError,
-        FileReadToStructsError, FileRemoveError, FileWriteDataError,
+        FileActions, FileCopyToError, FileDownloadError, FileMetaDataError,
+        FileMoveToError, FilePathParseError, FileReadToStringError,
+        FileReadToStructError, FileReadToStructsError, FileRemoveError,
+        FileWriteDataError,
     },
     folder::{Folder, FolderActions},
 };
@@ -243,6 +247,54 @@ impl FluentFile {
             .add_args(["--no", "--dir", destination_folder.to_string().as_str()])
             .read()
             .map(|_| destination_folder)
+    }
+
+    /// Downloads a file from the provided url
+    ///
+    /// Skips downloading if the file already exists
+    ///
+    /// Returns true if the file was actually downloaded, or false if already existed
+    pub async fn download(
+        &self,
+        url: impl AsRef<str>,
+    ) -> Result<bool, FileDownloadError> {
+        let url = url.as_ref();
+        if self.exists() {
+            return Ok(false);
+        }
+
+        let handle_io_err = |io_error| FileDownloadError::WriteToFile {
+            download_url: url.to_string(),
+            path: self.utf8_path_buf(),
+            io_error,
+        };
+
+        let handle_reqwest_err = |reqwest_error| FileDownloadError::Reqwest {
+            download_url: url.to_string(),
+            path: self.utf8_path_buf(),
+            reqwest_error,
+        };
+
+        let mut file = File::create(self.utf8_path_buf())
+            .await
+            .map_err(handle_io_err)?;
+
+        let resp = reqwest::get(url)
+            .await
+            .map_err(handle_reqwest_err)?
+            .error_for_status()
+            .map_err(handle_reqwest_err)?;
+
+        let mut stream = resp.bytes_stream();
+
+        while let Some(chunk) = stream.next().await {
+            let bytes = chunk.map_err(handle_reqwest_err)?;
+            file.write_all(&bytes).await.map_err(handle_io_err)?;
+        }
+
+        file.flush().await.map_err(handle_io_err)?;
+
+        Ok(true)
     }
 }
 
