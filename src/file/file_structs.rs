@@ -13,6 +13,7 @@ use serde::de::DeserializeOwned;
 use walkdir::WalkDir;
 
 use crate::{
+    command::{CommandReadError, OuchBinary},
     fetch::{detect_mime_from_slice, mime_is_jsonlike, mimetype_to_mime},
     file::{
         FileActions, FileCopyToError, FileMetaDataError, FileMoveToError,
@@ -226,6 +227,23 @@ impl FluentFile {
             mime,
         })
     }
+
+    /// Decompress an archive using [ouch](https://github.com/ouch-org/ouch) into the specified
+    /// destination folder
+    ///
+    /// Will skip decompressing if the destination folder already exists
+    pub fn archive_decompress(
+        &self,
+        ouch_binary: OuchBinary,
+        destination_folder: impl Into<Folder>,
+    ) -> Result<Folder, CommandReadError> {
+        let destination_folder = destination_folder.into();
+        ouch_binary
+            .clone()
+            .add_args(["--no", "--dir", destination_folder.to_string().as_str()])
+            .read()
+            .map(|_| destination_folder)
+    }
 }
 
 impl Display for FluentFile {
@@ -314,7 +332,6 @@ impl FileActions<FluentFile> for FluentFile {
             io_error,
         })
     }
-
 }
 
 #[derive(Debug)]
